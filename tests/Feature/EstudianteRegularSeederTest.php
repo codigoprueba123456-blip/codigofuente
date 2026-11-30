@@ -48,6 +48,26 @@ class EstudianteRegularSeederTest extends TestCase
             'id_gestionacademica' => $gestion->id_gestionacademica,
             'tipo' => 1,
         ]);
+        $idInscrito = DB::table('inscrito')
+            ->where('id_persona', $persona->id_persona)
+            ->where('id_gestionacademica', $gestion->id_gestionacademica)
+            ->value('id_inscrito');
+        $this->assertDatabaseHas('pago', [
+            'id_inscrito' => $idInscrito,
+            'monto' => '220.00',
+            'pagado' => true,
+        ]);
+        $this->assertDatabaseHas('comprobante', [
+            'id_inscrito' => $idInscrito,
+            'id_estudiante' => $persona->id_persona,
+            'id_carrera' => $carrera->id_carrera,
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+            'valido' => true,
+        ]);
+        $this->assertDatabaseHas('detalle', [
+            'id_pago' => DB::table('pago')->where('id_inscrito', $idInscrito)->value('id_pago'),
+            'monto' => '220.00',
+        ]);
 
         $response = $this->withoutMiddleware()->getJson(route('estudiante_regular.buscar', [
             'q' => '9843201',
@@ -69,6 +89,7 @@ class EstudianteRegularSeederTest extends TestCase
             ->assertSee('SISTEMAS INFORMATICOS')
             ->assertSee('Segundo año');
         $this->get(route('estudiantes.historial_economico'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('220.00');
     }
 }

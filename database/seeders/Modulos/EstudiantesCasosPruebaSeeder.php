@@ -11,6 +11,7 @@ use App\Models\Persona;
 use App\Models\Postulante;
 use App\Models\Rol;
 use App\Models\User;
+use App\Support\MatriculaAmountService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -49,6 +50,7 @@ class EstudiantesCasosPruebaSeeder extends Seeder
 
         DB::transaction(function () use ($gestionActual, $carreras, $documentos, $rolEstudiante, $paralelosDemo, $estudiantesDemo): void {
             $gestionHistorica = $this->gestionHistorica();
+            $this->call(TarifasMatriculaDemoSeeder::class);
             $this->asegurarGruposDemo($gestionActual, $carreras, $paralelosDemo);
 
             foreach ($this->postulantesDemo() as $postulante) {
@@ -331,47 +333,61 @@ class EstudiantesCasosPruebaSeeder extends Seeder
         GestionAcademica $gestion,
         string $deposito
     ): void {
-        if (DB::table('pago')->where('id_postulante', $idPostulante)->exists()) {
-            return;
+        $ahora = now();
+        $monto = app(MatriculaAmountService::class)->calcular(
+            (int) $carrera->id_carrera,
+            (int) $gestion->id_gestionacademica,
+            1
+        );
+        $pagoExistente = DB::table('pago')->where('id_postulante', $idPostulante)->first();
+
+        if ($pagoExistente) {
+            $idPago = (int) $pagoExistente->id_pago;
+            DB::table('pago')->where('id_pago', $idPago)->update([
+                'monto' => $monto,
+                'updated_at' => $ahora,
+            ]);
+        } else {
+            $idPago = DB::table('pago')->insertGetId([
+                'concepto' => 1,
+                'monto' => $monto,
+                'pagado' => false,
+                'estado' => true,
+                'id_postulante' => $idPostulante,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ], 'id_pago');
         }
 
-        $ahora = now();
-        $idPago = DB::table('pago')->insertGetId([
-            'concepto' => 1,
-            'monto' => 0,
-            'pagado' => false,
-            'estado' => true,
-            'id_postulante' => $idPostulante,
-            'created_at' => $ahora,
-            'updated_at' => $ahora,
-        ], 'id_pago');
-
-        $idComprobante = DB::table('comprobante')->where('id_postulante', $idPostulante)->value('id_comprobante');
-        if (! $idComprobante) {
-            $idComprobante = DB::table('comprobante')->insertGetId([
-                'codigo' => null,
+        DB::table('comprobante')->updateOrInsert(
+            ['id_postulante' => $idPostulante],
+            [
                 'deposito' => $deposito,
                 'fecha' => $datos['historico'] ? '2024-02-15 09:00:00' : $ahora,
                 'valido' => false,
                 'activo' => true,
-                'id_postulante' => $idPostulante,
                 'id_carrera' => $carrera->id_carrera,
                 'id_gestionacademica' => $gestion->id_gestionacademica,
                 'created_at' => $ahora,
                 'updated_at' => $ahora,
-            ], 'id_comprobante');
-        }
+            ]
+        );
+        $idComprobante = DB::table('comprobante')
+            ->where('id_postulante', $idPostulante)
+            ->value('id_comprobante');
 
-        DB::table('detalle')->insert([
-            'concepto' => 1,
-            'codigo' => 'DEMO-INSCRIPCION',
-            'nombre' => 'Inscripción de demostración',
-            'monto' => 0,
-            'id_comprobante' => $idComprobante,
-            'id_pago' => $idPago,
-            'created_at' => $ahora,
-            'updated_at' => $ahora,
-        ]);
+        DB::table('detalle')->updateOrInsert(
+            ['id_pago' => $idPago],
+            [
+                'concepto' => 1,
+                'codigo' => 'DEMO-INSCRIPCION',
+                'nombre' => 'Inscripción de demostración',
+                'monto' => $monto,
+                'id_comprobante' => $idComprobante,
+                'updated_at' => $ahora,
+                'created_at' => $ahora,
+            ]
+        );
     }
 
     private function crearEstudiante(
@@ -468,7 +484,14 @@ class EstudiantesCasosPruebaSeeder extends Seeder
                 false,
                 $datos['completado'] && $carreraDatos['codigo'] === 'SIS'
             );
-            $this->vincularFinanzasPostulante($idPostulante, $idInscritoHistorico, $persona->id_persona);
+            $this->vincularFinanzasPostulante(
+                $idPostulante,
+                $idInscritoHistorico,
+                $persona->id_persona,
+                $carrera,
+                $gestionHistorica,
+                $carreraDatos['nivel_historico']
+            );
 
             if ($carreraDatos['nivel_actual'] !== null) {
                 $idInscritoActual = $this->crearInscripcion(
@@ -639,62 +662,78 @@ class EstudiantesCasosPruebaSeeder extends Seeder
         );
 
         if ($actual) {
-            $this->crearFinanzasInscripcion($idInscrito, $idPersona, $carrera, $gestion, $deposito);
+            $this->crearFinanzasInscripcion($idInscrito, $idPersona, $carrera, $gestion, $deposito, $nivel);
         }
 
         return $idInscrito;
     }
 
-    private function vincularFinanzasPostulante(int $idPostulante, int $idInscrito, int $idPersona): void
-    {
-        $ahora = now();
-        DB::table('pago')->where('id_postulante', $idPostulante)->update([
-            'id_inscrito' => $idInscrito,
-            'id_postulante' => null,
-            'pagado' => true,
-            'updated_at' => $ahora,
-        ]);
-        DB::table('comprobante')->where('id_postulante', $idPostulante)->update([
-            'id_inscrito' => $idInscrito,
-            'id_postulante' => null,
-            'id_estudiante' => $idPersona,
-            'valido' => true,
-            'updated_at' => $ahora,
-        ]);
-    }
-
-    private function crearFinanzasInscripcion(
+    private function vincularFinanzasPostulante(
+        int $idPostulante,
         int $idInscrito,
         int $idPersona,
         Carrera $carrera,
         GestionAcademica $gestion,
-        string $deposito
+        int $nivel
     ): void {
-        if (DB::table('pago')->where('id_inscrito', $idInscrito)->exists()) {
-            return;
+        $ahora = now();
+        $monto = app(MatriculaAmountService::class)->calcular(
+            (int) $carrera->id_carrera,
+            (int) $gestion->id_gestionacademica,
+            $nivel
+        );
+        $pago = DB::table('pago')
+            ->where('id_postulante', $idPostulante)
+            ->orWhere('id_inscrito', $idInscrito)
+            ->first();
+
+        if ($pago) {
+            $idPago = (int) $pago->id_pago;
+            DB::table('pago')->where('id_pago', $idPago)->update([
+                'id_inscrito' => $idInscrito,
+                'id_postulante' => null,
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'updated_at' => $ahora,
+            ]);
+        } else {
+            $idPago = DB::table('pago')->insertGetId([
+                'concepto' => 1,
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'id_inscrito' => $idInscrito,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ], 'id_pago');
         }
 
-        $ahora = now();
-        $idPago = DB::table('pago')->insertGetId([
-            'concepto' => 1,
-            'monto' => 0,
-            'pagado' => true,
-            'estado' => true,
-            'id_inscrito' => $idInscrito,
-            'created_at' => $ahora,
-            'updated_at' => $ahora,
-        ], 'id_pago');
-        $idComprobante = DB::table('comprobante')->where('id_inscrito', $idInscrito)->value('id_comprobante');
+        $comprobante = DB::table('comprobante')
+            ->where('id_postulante', $idPostulante)
+            ->orWhere('id_inscrito', $idInscrito)
+            ->first();
+        $deposito = DB::table('inscrito')->where('id_inscrito', $idInscrito)->value('deposito');
 
-        if (! $idComprobante) {
+        if ($comprobante) {
+            $idComprobante = (int) $comprobante->id_comprobante;
+            DB::table('comprobante')->where('id_comprobante', $idComprobante)->update([
+                'id_inscrito' => $idInscrito,
+                'id_postulante' => null,
+                'id_estudiante' => $idPersona,
+                'valido' => true,
+                'activo' => true,
+                'id_carrera' => $carrera->id_carrera,
+                'id_gestionacademica' => $gestion->id_gestionacademica,
+                'updated_at' => $ahora,
+            ]);
+        } else {
             $idComprobante = DB::table('comprobante')->insertGetId([
-                'codigo' => null,
                 'deposito' => $deposito,
                 'fecha' => $ahora,
                 'valido' => true,
                 'activo' => true,
                 'id_inscrito' => $idInscrito,
-                'id_usuario' => $idPersona,
                 'id_estudiante' => $idPersona,
                 'id_carrera' => $carrera->id_carrera,
                 'id_gestionacademica' => $gestion->id_gestionacademica,
@@ -703,16 +742,87 @@ class EstudiantesCasosPruebaSeeder extends Seeder
             ], 'id_comprobante');
         }
 
-        DB::table('detalle')->insert([
-            'concepto' => 1,
-            'codigo' => 'DEMO-INSCRIPCION',
-            'nombre' => 'Inscripción de demostración',
-            'monto' => 0,
-            'id_comprobante' => $idComprobante,
-            'id_pago' => $idPago,
-            'created_at' => $ahora,
-            'updated_at' => $ahora,
-        ]);
+        DB::table('detalle')->updateOrInsert(
+            ['id_pago' => $idPago],
+            [
+                'concepto' => 1,
+                'codigo' => $deposito,
+                'nombre' => 'Inscripción',
+                'monto' => $monto,
+                'id_comprobante' => $idComprobante,
+                'updated_at' => $ahora,
+                'created_at' => $ahora,
+            ]
+        );
+    }
+
+    private function crearFinanzasInscripcion(
+        int $idInscrito,
+        int $idPersona,
+        Carrera $carrera,
+        GestionAcademica $gestion,
+        string $deposito,
+        int $nivel
+    ): void {
+        $ahora = now();
+        $monto = app(MatriculaAmountService::class)->calcular(
+            (int) $carrera->id_carrera,
+            (int) $gestion->id_gestionacademica,
+            $nivel
+        );
+        $pagoExistente = DB::table('pago')->where('id_inscrito', $idInscrito)->first();
+
+        if ($pagoExistente) {
+            $idPago = (int) $pagoExistente->id_pago;
+            DB::table('pago')->where('id_pago', $idPago)->update([
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'updated_at' => $ahora,
+            ]);
+        } else {
+            $idPago = DB::table('pago')->insertGetId([
+                'concepto' => 1,
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'id_inscrito' => $idInscrito,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ], 'id_pago');
+        }
+
+        DB::table('comprobante')->updateOrInsert(
+            ['id_inscrito' => $idInscrito],
+            [
+                'deposito' => $deposito,
+                'fecha' => $ahora,
+                'valido' => true,
+                'activo' => true,
+                'id_usuario' => $idPersona,
+                'id_estudiante' => $idPersona,
+                'id_carrera' => $carrera->id_carrera,
+                'id_gestionacademica' => $gestion->id_gestionacademica,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ]
+        );
+        $idComprobante = DB::table('comprobante')
+            ->where('id_inscrito', $idInscrito)
+            ->value('id_comprobante');
+
+        DB::table('detalle')->updateOrInsert(
+            ['id_pago' => $idPago],
+            [
+                'concepto' => 1,
+                'codigo' => 'DEMO-INSCRIPCION',
+                'nombre' => 'Inscripción de demostración',
+                'monto' => $monto,
+                'id_comprobante' => $idComprobante,
+                'updated_at' => $ahora,
+                'created_at' => $ahora,
+            ]
+        );
     }
 
     private function datosPersona(array $datos, string $tipo, ?string $foto = null): array

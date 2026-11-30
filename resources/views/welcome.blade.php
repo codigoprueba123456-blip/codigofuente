@@ -71,6 +71,136 @@
             box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.2);
             border-bottom: 1px solid rgba(255, 255, 255, 0.15);
         }
+
+        #site-header .site-header-inner {
+            height: auto;
+            min-height: 5rem;
+            gap: 0.75rem;
+        }
+
+        #site-header .site-header-brand,
+        #site-header .site-header-brand-copy {
+            min-width: 0;
+        }
+
+        #site-header .site-header-actions {
+            gap: 0.5rem;
+        }
+
+        #site-header .site-header-actions > a {
+            white-space: nowrap;
+        }
+
+        @media (min-width: 1024px) and (max-width: 1535px) {
+            #site-header .site-header-inner {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                grid-template-areas:
+                    "brand actions"
+                    "nav nav";
+                row-gap: 0.25rem;
+                padding-top: 0.5rem;
+                padding-bottom: 0.5rem;
+            }
+
+            #site-header .site-header-brand {
+                grid-area: brand;
+            }
+
+            #site-header .site-nav {
+                display: flex !important;
+                grid-area: nav;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 0.5rem 1rem;
+                font-size: 0.7rem;
+            }
+
+            #site-header .site-header-actions {
+                grid-area: actions;
+            }
+
+            #site-header .site-header-secondary {
+                display: none;
+            }
+        }
+
+        @media (max-width: 1023px) {
+            #site-header .site-header-inner {
+                flex-wrap: wrap;
+                justify-content: space-between;
+                padding-top: 0.5rem;
+                padding-bottom: 0.5rem;
+            }
+
+            #site-header .site-header-brand {
+                flex: 1 1 100%;
+                gap: 0.75rem;
+            }
+
+            #site-header .site-header-brand img {
+                height: 2.25rem;
+            }
+
+            #site-header .site-header-actions {
+                display: grid;
+                width: 100%;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.5rem;
+            }
+
+            #site-header .site-header-secondary {
+                display: none;
+            }
+
+            #site-header .site-header-actions > .site-header-action {
+                width: 100%;
+                min-width: 0;
+                justify-content: center;
+                padding: 0.55rem 0.5rem;
+                font-size: 0.72rem;
+            }
+        }
+
+        @media (min-width: 1536px) {
+            #site-header .site-header-inner {
+                gap: 0.5rem;
+            }
+
+            #site-header .site-nav {
+                gap: 0.75rem;
+                font-size: 0.7rem;
+            }
+
+            #site-header .site-header-actions {
+                gap: 0.375rem;
+            }
+
+            #site-header .site-header-actions > a {
+                padding-left: 0.65rem;
+                padding-right: 0.65rem;
+                font-size: 0.7rem;
+            }
+        }
+
+        @media (max-width: 380px) {
+            #site-header .site-header-inner {
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+
+            #site-header .site-header-actions > .site-header-action {
+                gap: 0.3rem;
+                padding-left: 0.35rem;
+                padding-right: 0.35rem;
+                font-size: 0.62rem;
+                letter-spacing: 0;
+            }
+
+            #site-header .site-header-admissions-icon {
+                display: none;
+            }
+        }
     </style>
 </head>
 
@@ -78,13 +208,14 @@
     <!-- 1. NAVBAR ELEGANTE UNIVERSITARIO -->
     <header class="fixed top-0 left-0 w-full z-50 transition-all duration-300 glass-nav border-b border-white/15"
         id="site-header">
-        <div class="max-w-[1440px] mx-auto px-6 lg:px-12 h-20 flex items-center justify-between gap-6">
+        <div
+            class="site-header-inner max-w-[1440px] mx-auto px-6 lg:px-12 h-20 flex items-center justify-between gap-6">
             <!-- Logo Oficial ITSA -->
-            <a class="flex items-center gap-3.5 group shrink-0" href="{{ url('/') }}">
+            <a class="site-header-brand flex items-center gap-3.5 group shrink-0" href="{{ url('/') }}">
                 <img alt="Escudo Oficial ITSA"
                     class="h-10 w-auto object-contain brightness-0 invert transition-transform group-hover:scale-105 duration-200"
                     src="{{ asset('images/logo.png') }}" />
-                <div class="flex flex-col">
+                <div class="site-header-brand-copy flex flex-col">
                     <div class="flex items-center gap-2">
                         <span class="font-extrabold text-lg lg:text-xl tracking-tight text-white">ITSA</span>
                         <span class="text-white/50 text-xs">|</span>
@@ -97,7 +228,7 @@
             </a>
             <!-- Menú de Navegación Académico -->
             <nav
-                class="hidden xl:flex items-center gap-7 text-[13px] font-semibold tracking-wide uppercase text-white/90">
+                class="site-nav hidden xl:flex items-center gap-7 text-[13px] font-semibold tracking-wide uppercase text-white/90">
                 <a class="text-white font-bold border-b-2 border-white pb-1 transition-colors"
                     href="#inicio">Inicio</a>
                 <a class="hover:text-emerald-200 pb-1 transition-colors" href="#institucion">Institución</a>
@@ -109,29 +240,29 @@
                 <a class="hover:text-emerald-200 pb-1 transition-colors" href="#contacto">Contacto</a>
             </nav>
             <!-- CTA Destacado & Enlace Orion -->
-            <div class="flex items-center gap-4 shrink-0">
-                <a class="hidden md:inline-flex items-center gap-1.5 text-xs font-bold text-white hover:text-emerald-200 transition-colors py-2 px-3 rounded-lg hover:bg-white/10"
+            <div class="site-header-actions flex items-center gap-4 shrink-0">
+                <a class="site-header-secondary hidden md:inline-flex items-center gap-1.5 text-xs font-bold text-white hover:text-emerald-200 transition-colors py-2 px-3 rounded-lg hover:bg-white/10"
                     href="{{ url('/') }}" rel="noopener">
                     <span class="material-symbols-outlined text-[17px] text-white">home</span>
                     <span>Sitio principal</span>
                 </a>
                 @guest
-                    <a class="inline-flex items-center justify-center gap-2 border border-white/70 text-white hover:bg-white/10 text-xs lg:text-sm font-bold tracking-wider uppercase px-4 py-2.5 rounded-lg transition-all"
+                    <a class="site-header-action inline-flex items-center justify-center gap-2 border border-white/70 text-white hover:bg-white/10 text-xs lg:text-sm font-bold tracking-wider uppercase px-4 py-2.5 rounded-lg transition-all"
                         href="{{ route('login') }}">
                         <span class="material-symbols-outlined text-[16px]">login</span>
                         <span>Iniciar sesión</span>
                     </a>
                 @else
-                    <a class="inline-flex items-center justify-center gap-2 border border-white/70 text-white hover:bg-white/10 text-xs lg:text-sm font-bold tracking-wider uppercase px-4 py-2.5 rounded-lg transition-all"
+                    <a class="site-header-action inline-flex items-center justify-center gap-2 border border-white/70 text-white hover:bg-white/10 text-xs lg:text-sm font-bold tracking-wider uppercase px-4 py-2.5 rounded-lg transition-all"
                         href="{{ route('home') }}">
                         <span class="material-symbols-outlined text-[16px]">dashboard</span>
                         <span>Ir al sistema</span>
                     </a>
                 @endguest
-                <a class="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs lg:text-sm font-bold tracking-wider uppercase px-5 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all"
+                <a class="site-header-action site-header-admissions inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs lg:text-sm font-bold tracking-wider uppercase px-5 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all"
                     href="{{ route('postulantes.bienvenida') }}">
                     <span>Admisiones 2026</span>
-                    <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                    <span class="site-header-admissions-icon material-symbols-outlined text-[16px]">arrow_forward</span>
                 </a>
             </div>
         </div>

@@ -9,6 +9,7 @@ use App\Models\GestionAcademica;
 use App\Models\Instituto;
 use App\Models\Persona;
 use App\Models\Postulante;
+use App\Models\TarifaMatricula;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,38 @@ class StudentNewPostulacionHistoryTest extends TestCase
         $postulanteGastronomia->turno = 3;
         $postulanteGastronomia->paralelo = 'B';
         $postulanteGastronomia->save();
+        TarifaMatricula::create([
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+            'id_carrera' => $carreraGastronomia->id_carrera,
+            'nivel' => 0,
+            'monto' => 275,
+        ]);
+        $pagoPostulante = DB::table('pago')->insertGetId([
+            'monto' => 275,
+            'pagado' => true,
+            'estado' => true,
+            'id_postulante' => $postulanteGastronomia->id_postulante,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('comprobante')->insert([
+            'deposito' => 'POST-VOUCHER-GAS-001',
+            'fecha' => now(),
+            'valido' => true,
+            'activo' => true,
+            'id_postulante' => $postulanteGastronomia->id_postulante,
+            'id_carrera' => $carreraGastronomia->id_carrera,
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('detalle')->insert([
+            'nombre' => 'Inscripción de postulante',
+            'monto' => 275,
+            'id_pago' => $pagoPostulante,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $indexResponse = $this->get(route('estudiante_nuevo_postulacion.index'))
             ->assertOk()
@@ -296,6 +329,24 @@ class StudentNewPostulacionHistoryTest extends TestCase
             'id_carrera' => $carreraGastronomia->id_carrera,
             'id_gestionacademica' => $gestion->id_gestionacademica,
             'nivelinicio' => 1,
+        ]);
+        $inscripcionConvertida = DB::table('inscrito')
+            ->where('id_postulante_origen', $postulanteGastronomia->id_postulante)
+            ->firstOrFail();
+        $this->assertDatabaseHas('pago', [
+            'id_pago' => $pagoPostulante,
+            'id_inscrito' => $inscripcionConvertida->id_inscrito,
+            'id_postulante' => null,
+            'monto' => '275.00',
+        ]);
+        $this->assertDatabaseHas('comprobante', [
+            'id_inscrito' => $inscripcionConvertida->id_inscrito,
+            'id_estudiante' => $idPersona,
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+        ]);
+        $this->assertDatabaseHas('detalle', [
+            'id_pago' => DB::table('pago')->where('id_inscrito', $inscripcionConvertida->id_inscrito)->value('id_pago'),
+            'monto' => '275.00',
         ]);
         $this->assertSame($contrasenaAnterior, User::where('id_persona', $idPersona)->value('password'));
         $this->assertSame(1, DB::table('estudiante')->where('id_persona', $idPersona)->count());

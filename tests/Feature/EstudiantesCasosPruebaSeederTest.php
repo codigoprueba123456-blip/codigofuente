@@ -36,6 +36,8 @@ class EstudiantesCasosPruebaSeederTest extends TestCase
     public function test_demo_seeder_creates_repeatable_applicants_students_and_shared_documents(): void
     {
         $this->seed(EstudiantesCasosPruebaSeeder::class);
+        DB::table('pago')->update(['monto' => 0]);
+        DB::table('detalle')->update(['monto' => 0]);
         $this->seed(EstudiantesCasosPruebaSeeder::class);
 
         $gestionActual = GestionAcademica::where('gestion', 2026)->firstOrFail();
@@ -56,6 +58,23 @@ class EstudiantesCasosPruebaSeederTest extends TestCase
         $this->assertSame(2, DB::table('estudiante')->whereNotNull('path_bth')->count());
         $this->assertSame(4, DB::table('estudiante')->where('traspaso_convalidacion', true)->count());
         $this->assertFalse((bool) $gestionHistorica->activo);
+
+        $carreraSistemas = Carrera::where('codigo', 'SIS-2023')->firstOrFail();
+        foreach ([2024 => 100, 2025 => 200, 2026 => 250] as $gestionNumero => $monto) {
+            $gestionTarifa = GestionAcademica::where('gestion', $gestionNumero)->firstOrFail();
+            $this->assertDatabaseHas('tarifas_matricula', [
+                'id_gestionacademica' => $gestionTarifa->id_gestionacademica,
+                'id_carrera' => $carreraSistemas->id_carrera,
+                'nivel' => 0,
+                'monto' => number_format($monto, 2, '.', ''),
+            ]);
+            $this->assertDatabaseHas('tarifas_matricula', [
+                'id_gestionacademica' => $gestionTarifa->id_gestionacademica,
+                'id_carrera' => $carreraSistemas->id_carrera,
+                'nivel' => 2,
+                'monto' => number_format($monto + 20, 2, '.', ''),
+            ]);
+        }
 
         $asignacionesPorTurno = DB::table('inscrito_materia as im')
             ->join('inscrito as i', 'i.id_inscrito', '=', 'im.id_inscrito')
@@ -84,11 +103,42 @@ class EstudiantesCasosPruebaSeederTest extends TestCase
 
         $personaDemo = Persona::where('ci', 'DEMO-EST-001')->firstOrFail();
         $cuentaDemo = User::where('id_persona', $personaDemo->id_persona)->firstOrFail();
-        $this->assertMatchesRegularExpression('/^' . date('Y') . '\d{4,}$/', $cuentaDemo->usuario);
+        $this->assertMatchesRegularExpression('/^'.date('Y').'\d{4,}$/', $cuentaDemo->usuario);
         $this->assertTrue(Hash::check('DemoEstudiante2026!', $cuentaDemo->password));
         $this->assertDatabaseHas('cuenta', [
             'id_persona' => $personaDemo->id_persona,
             'usuario' => $cuentaDemo->usuario,
+        ]);
+        $inscritoHistorico = DB::table('inscrito')
+            ->where('id_persona', $personaDemo->id_persona)
+            ->where('id_carrera', $carreraSistemas->id_carrera)
+            ->where('id_gestionacademica', $gestionHistorica->id_gestionacademica)
+            ->firstOrFail();
+        $this->assertDatabaseHas('pago', [
+            'id_inscrito' => $inscritoHistorico->id_inscrito,
+            'monto' => '120.00',
+            'pagado' => true,
+        ]);
+        $this->assertDatabaseHas('comprobante', [
+            'id_inscrito' => $inscritoHistorico->id_inscrito,
+            'id_estudiante' => $personaDemo->id_persona,
+            'id_gestionacademica' => $gestionHistorica->id_gestionacademica,
+        ]);
+        $this->assertDatabaseHas('detalle', [
+            'id_pago' => DB::table('pago')->where('id_inscrito', $inscritoHistorico->id_inscrito)->value('id_pago'),
+            'monto' => '120.00',
+        ]);
+        $personaActual = Persona::where('ci', 'DEMO-EST-003')->firstOrFail();
+        $carreraAdministracion = Carrera::where('codigo', 'ADM-2023')->firstOrFail();
+        $inscritoActual = DB::table('inscrito')
+            ->where('id_persona', $personaActual->id_persona)
+            ->where('id_carrera', $carreraAdministracion->id_carrera)
+            ->where('id_gestionacademica', $gestionActual->id_gestionacademica)
+            ->firstOrFail();
+        $this->assertDatabaseHas('pago', [
+            'id_inscrito' => $inscritoActual->id_inscrito,
+            'monto' => '270.00',
+            'pagado' => true,
         ]);
 
         foreach ([

@@ -3,13 +3,14 @@
 namespace Database\Seeders\Modulos;
 
 use App\Models\Carrera;
-use App\Models\Cursa;
 use App\Models\Cuenta;
+use App\Models\Cursa;
 use App\Models\Estudiante;
 use App\Models\GestionAcademica;
 use App\Models\Persona;
 use App\Models\Rol;
 use App\Models\User;
+use App\Support\MatriculaAmountService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -24,6 +25,9 @@ class EstudianteRegularSeeder extends Seeder
         $gestion = GestionAcademica::where('gestion', 2025)
             ->where('periodo', 1)
             ->firstOrFail();
+        if (! app()->environment('production')) {
+            $this->call(TarifasMatriculaDemoSeeder::class);
+        }
 
         $persona = Persona::updateOrCreate(
             ['ci' => '9843201'],
@@ -102,6 +106,11 @@ class EstudianteRegularSeeder extends Seeder
                 'updated_at' => $ahora,
             ]
         );
+        $idInscrito = (int) DB::table('inscrito')
+            ->where('id_persona', $persona->id_persona)
+            ->where('id_carrera', $carrera->id_carrera)
+            ->where('id_gestionacademica', $gestion->id_gestionacademica)
+            ->value('id_inscrito');
 
         Cursa::updateOrCreate(
             [
@@ -110,6 +119,63 @@ class EstudianteRegularSeeder extends Seeder
                 'id_gestionacademica' => $gestion->id_gestionacademica,
             ],
             ['nivelinicio' => 2]
+        );
+
+        $monto = app(MatriculaAmountService::class)->calcular(
+            (int) $carrera->id_carrera,
+            (int) $gestion->id_gestionacademica,
+            2
+        );
+        $pagoExistente = DB::table('pago')->where('id_inscrito', $idInscrito)->first();
+        if ($pagoExistente) {
+            $idPago = (int) $pagoExistente->id_pago;
+            DB::table('pago')->where('id_pago', $idPago)->update([
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'updated_at' => $ahora,
+            ]);
+        } else {
+            $idPago = DB::table('pago')->insertGetId([
+                'concepto' => 1,
+                'monto' => $monto,
+                'pagado' => true,
+                'estado' => true,
+                'id_inscrito' => $idInscrito,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ], 'id_pago');
+        }
+
+        DB::table('comprobante')->updateOrInsert(
+            ['id_inscrito' => $idInscrito],
+            [
+                'deposito' => 'DEMO-REG-2025-SIS-001',
+                'fecha' => '2025-01-15 10:00:00',
+                'valido' => true,
+                'activo' => true,
+                'id_usuario' => $persona->id_persona,
+                'id_estudiante' => $persona->id_persona,
+                'id_carrera' => $carrera->id_carrera,
+                'id_gestionacademica' => $gestion->id_gestionacademica,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ]
+        );
+        $idComprobante = DB::table('comprobante')
+            ->where('id_inscrito', $idInscrito)
+            ->value('id_comprobante');
+        DB::table('detalle')->updateOrInsert(
+            ['id_pago' => $idPago],
+            [
+                'concepto' => 1,
+                'codigo' => 'DEMO-REG-2025-SIS-001',
+                'nombre' => 'Inscripción',
+                'monto' => $monto,
+                'id_comprobante' => $idComprobante,
+                'created_at' => $ahora,
+                'updated_at' => $ahora,
+            ]
         );
     }
 

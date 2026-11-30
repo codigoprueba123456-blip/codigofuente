@@ -3,6 +3,7 @@
 namespace Database\Seeders\Modulos;
 
 use App\Models\Postulante;
+use App\Support\MatriculaAmountService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -18,12 +19,11 @@ class PagosSeeder extends Seeder
 
         foreach ($postulantes as $postulante) {
             $now = now();
-            $monto = (float) (DB::table('carreras as carrera')
-                ->join('instituto', 'instituto.id_instituto', '=', 'carrera.id_instituto')
-                ->where('carrera.id_carrera', $postulante->id_carrera)
-                ->value(DB::raw(
-                    'COALESCE(carrera.creditajematricula, 0) * COALESCE(instituto.preciocredito, 0)'
-                )) ?? 0);
+            $monto = app(MatriculaAmountService::class)->calcular(
+                (int) $postulante->id_carrera,
+                (int) $postulante->id_gestionacademica,
+                1
+            );
 
             DB::table('pago')->updateOrInsert(
                 ['id_postulante' => $postulante->id_postulante],

@@ -10,6 +10,7 @@ use App\Models\Instituto;
 use App\Models\Persona;
 use App\Models\Postulante;
 use App\Models\Rol;
+use App\Models\TarifaMatricula;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -220,6 +221,18 @@ class EstudianteRegularWorkflowTest extends TestCase
     {
         $this->withoutMiddleware();
         $fixture = $this->createFixture();
+        TarifaMatricula::create([
+            'id_gestionacademica' => $fixture['gestionActual']->id_gestionacademica,
+            'id_carrera' => $fixture['carreraUno']->id_carrera,
+            'nivel' => 0,
+            'monto' => 321,
+        ]);
+        TarifaMatricula::create([
+            'id_gestionacademica' => $fixture['gestionActual']->id_gestionacademica,
+            'id_carrera' => $fixture['carreraNoAsociada']->id_carrera,
+            'nivel' => 0,
+            'monto' => 432,
+        ]);
 
         $this->post(route('estudiante_regular.store'), [
             'id_persona' => $fixture['persona']->id_persona,
@@ -297,8 +310,8 @@ class EstudianteRegularWorkflowTest extends TestCase
         $this->assertNotNull($pagoSistemas);
         $this->assertSame(0, (int) $pagoNuevaCarrera->pagado);
         $this->assertSame(0, (int) $pagoSistemas->pagado);
-        $this->assertSame(500.0, (float) $pagoNuevaCarrera->monto);
-        $this->assertSame(500.0, (float) $pagoSistemas->monto);
+        $this->assertSame(432.0, (float) $pagoNuevaCarrera->monto);
+        $this->assertSame(321.0, (float) $pagoSistemas->monto);
         $this->assertDatabaseHas('comprobante', [
             'id_inscrito' => $inscritoNuevaCarrera->id_inscrito,
             'id_estudiante' => $fixture['persona']->id_persona,
@@ -309,7 +322,7 @@ class EstudianteRegularWorkflowTest extends TestCase
         $this->assertDatabaseHas('detalle', [
             'id_pago' => $pagoNuevaCarrera->id_pago,
             'nombre' => 'Inscripción',
-            'monto' => 500,
+            'monto' => 432,
         ]);
         $this->assertDatabaseHas('comprobante', [
             'id_inscrito' => $inscritoSistemas->id_inscrito,
@@ -352,7 +365,7 @@ class EstudianteRegularWorkflowTest extends TestCase
             'id_carrera' => $fixture['carreraNoAsociada']->id_carrera,
         ]))->assertOk()
             ->assertSee('NUEVA-CARRERA-VOUCHER-001')
-            ->assertSee('500.00')
+            ->assertSee('432.00')
             ->assertSee('No');
 
         $pagoHistorico = $historialEconomico->viewData('pagos')->first();
@@ -362,7 +375,7 @@ class EstudianteRegularWorkflowTest extends TestCase
             'id_carrera' => $fixture['carreraUno']->id_carrera,
         ]))->assertOk()
             ->assertSee('REGULAR-SISTEMAS-VOUCHER-001')
-            ->assertSee('500.00')
+            ->assertSee('321.00')
             ->assertSee('No');
         $this->assertSame(0, (int) $historialSistemas->viewData('pagos')->first()->pagado);
     }

@@ -5,9 +5,9 @@ namespace Tests\Feature;
 use App\Models\Carrera;
 use App\Models\GestionAcademica;
 use App\Models\Grupo;
-use App\Models\Persona;
-use App\Models\Materia;
 use App\Models\Instituto;
+use App\Models\Materia;
+use App\Models\Persona;
 use App\Models\Postulante;
 use App\Models\User;
 use Database\Seeders\Modulos\AcademicoSeeder;
@@ -216,14 +216,14 @@ class ModuleSeedersTest extends TestCase
         $this->seed(PagosSeeder::class);
 
         $this->assertDatabaseCount('postulante', 3);
-        $this->assertDatabaseCount('pago', 3);
-        $this->assertDatabaseCount('comprobante', 3);
-        $this->assertDatabaseCount('detalle', 3);
+        $this->assertDatabaseCount('pago', 4);
+        $this->assertDatabaseCount('comprobante', 4);
+        $this->assertDatabaseCount('detalle', 4);
 
         $this->seed(PagosSeeder::class);
 
-        $this->assertDatabaseCount('pago', 3);
-        $this->assertDatabaseCount('comprobante', 3);
-        $this->assertDatabaseCount('detalle', 3);
+        $this->assertDatabaseCount('pago', 4);
+        $this->assertDatabaseCount('comprobante', 4);
+        $this->assertDatabaseCount('detalle', 4);
     }
 }
