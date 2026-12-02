@@ -23,6 +23,23 @@ class DatabaseSeederTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
 
+        $formularioPostulacion = $this->get(route('postulantes.registrar'))
+            ->assertOk()
+            ->getContent();
+        preg_match(
+            '/<select\b[^>]*id="id_carrera"[^>]*>(.*?)<\/select>/s',
+            $formularioPostulacion,
+            $opcionesCarrera
+        );
+        preg_match_all('/<option\b[^>]*value="([^"]+)"/', $opcionesCarrera[1], $idsCarrera);
+        $idsCarrera = array_values(array_filter($idsCarrera[1], fn (string $id): bool => $id !== ''));
+        $idsCarrerasActivas = Carrera::activas()
+            ->pluck('id_carrera')
+            ->map(fn ($id): string => (string) $id)
+            ->all();
+        $this->assertCount(9, $idsCarrera);
+        $this->assertEqualsCanonicalizing($idsCarrerasActivas, $idsCarrera);
+
         $countsAfterFirstRun = $this->seededDataCounts();
 
         $adminPersonaId = Persona::where('ci', '99000001')->value('id_persona');

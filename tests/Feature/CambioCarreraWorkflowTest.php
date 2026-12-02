@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureFunctionalityAccess;
 use App\Models\Carrera;
+use App\Models\Cuenta;
 use App\Models\GestionAcademica;
 use App\Models\Instituto;
 use App\Models\Persona;
+use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -348,6 +350,10 @@ class CambioCarreraWorkflowTest extends TestCase
         $carreraDestino = $this->createCarrera($instituto, 'TEST-HIST-NEW', 'Carrera nueva');
         $persona = $this->createEstudiante($carreraOrigen);
         $idOrigen = $this->createInscripcion($persona, $carreraOrigen, $gestion, 'HIST-ORIGEN-001');
+        DB::table('inscrito')->where('id_inscrito', $idOrigen)->update([
+            'turno' => 3,
+            'paralelo' => 'B',
+        ]);
         $idPago = DB::table('pago')->insertGetId([
             'concepto' => null,
             'monto' => 275.25,
@@ -384,6 +390,12 @@ class CambioCarreraWorkflowTest extends TestCase
             'id_carrera' => $carreraDestino->id_carrera,
         ])->assertRedirect(route('cambio_carrera.index'));
 
+        $inscripcionNueva = DB::table('inscrito')
+            ->where('id_persona', $persona->id_persona)
+            ->where('id_carrera', $carreraDestino->id_carrera)
+            ->firstOrFail();
+        $this->assertSame(3, (int) $inscripcionNueva->turno);
+        $this->assertSame('B', $inscripcionNueva->paralelo);
         $this->assertDatabaseCount('pago', 1);
         $this->assertDatabaseHas('pago', [
             'id_pago' => $idPago,
@@ -398,6 +410,32 @@ class CambioCarreraWorkflowTest extends TestCase
             'id_inscrito' => $idOrigen,
             'id_carrera' => $carreraOrigen->id_carrera,
         ]);
+
+        $usuario = User::create([
+            'id_persona' => $persona->id_persona,
+            'usuario' => 'student_career_change',
+            'password' => Hash::make('password123'),
+        ]);
+        $rolEstudiante = Rol::firstOrCreate(['nombre' => 'Estudiante']);
+        Cuenta::create([
+            'id_persona' => $persona->id_persona,
+            'id_rol' => $rolEstudiante->id_rol,
+            'usuario' => $usuario->usuario,
+            'password' => $usuario->password,
+        ]);
+
+        $historial = $this->actingAs($usuario)
+            ->get(route('estudiantes.historial_economico', [
+                'id_carrera' => $carreraDestino->id_carrera,
+            ]))
+            ->assertOk()
+            ->assertSee('HIST-ORIGEN-001')
+            ->assertSee('275.25')
+            ->assertSee('Sí');
+
+        $pagoVisible = $historial->viewData('pagos')->first();
+        $this->assertSame(1, (int) $pagoVisible->pagado);
+        $this->assertSame(275.25, (float) $pagoVisible->monto);
     }
 
     private function createGestion(int $year, int $period, bool $current): GestionAcademica

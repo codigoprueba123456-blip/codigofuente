@@ -312,15 +312,25 @@ class CatalogoDemoCarrerasSeeder extends Seeder
                         );
                         $materiasCreadas += $materiaCreada ? 1 : 0;
 
-                        foreach (self::GRUPOS_POR_NIVEL[$codigoCarrera][(int) $nivel] as $grupo) {
-                            $gruposCreados += $this->obtenerOCrearGrupo(
-                                $materia,
-                                (int) $gestion->id_gestionacademica,
-                                $grupo
-                            );
-                        }
-
                         $numero++;
+                    }
+                }
+            }
+
+            foreach (self::GRUPOS_POR_NIVEL as $codigoCarrera => $gruposPorNivel) {
+                $materias = Materia::query()
+                    ->where('id_carrera', $carreras[$codigoCarrera]->id_carrera)
+                    ->where('activo', true)
+                    ->where('curricular', true)
+                    ->get();
+
+                foreach ($materias as $materia) {
+                    foreach ($gruposPorNivel[(int) $materia->nivel] ?? [] as $grupo) {
+                        $gruposCreados += $this->obtenerOCrearGrupo(
+                            $materia,
+                            (int) $gestion->id_gestionacademica,
+                            $grupo
+                        );
                     }
                 }
             }
@@ -402,12 +412,19 @@ class CatalogoDemoCarrerasSeeder extends Seeder
         if ($existente) {
             $coincide = (int) $existente->id_materia === (int) $materia->id_materia
                 && (int) $existente->capacidad === 30
-                && (int) $existente->turno === (int) $datosGrupo['turno']
-                && (bool) $existente->activo
-                && (bool) $existente->abierto;
+                && (int) $existente->turno === (int) $datosGrupo['turno'];
 
             if (! $coincide) {
-                throw new RuntimeException("El grupo {$codigo} ya existe con otros datos o está inactivo.");
+                throw new RuntimeException("El grupo {$codigo} ya existe con otros datos.");
+            }
+
+            if (! $existente->activo || ! $existente->abierto) {
+                if (! str_starts_with((string) $materia->codigo, 'DEMO-')
+                    && ! str_starts_with((string) $materia->codigo, 'SIS-DEMO-')) {
+                    throw new RuntimeException("El grupo {$codigo} existe inactivo y no es un registro demo.");
+                }
+
+                $existente->update(['activo' => true, 'abierto' => true]);
             }
 
             return 0;

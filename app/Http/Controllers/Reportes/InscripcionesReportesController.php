@@ -309,8 +309,7 @@ class InscripcionesReportesController extends Controller
                 'gestion' => [
                     $required,
                     'integer',
-                    Rule::exists('gestionacademica', 'gestion')
-                        ->where('periodo', $request->input('periodo')),
+                    Rule::exists('gestionacademica', 'gestion'),
                     function (string $attribute, mixed $value, \Closure $fail) use ($request, $generado): void {
                         if (! $generado) {
                             return;

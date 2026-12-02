@@ -8,6 +8,7 @@ use App\Models\GestionAcademica;
 use App\Models\Postulante;
 use App\Models\Rol;
 use App\Models\User;
+use App\Services\Inscripciones\CredencialesEstudiante;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -20,6 +21,10 @@ use Illuminate\Validation\ValidationException;
 
 class EstudianteNuevoPostulacionController extends Controller
 {
+    public function __construct(private CredencialesEstudiante $credencialesEstudiante)
+    {
+    }
+
     /**
      * Abre la pantalla para convertir postulaciones pendientes en inscripciones.
      * La búsqueda se limita a la gestión vigente cuando existe una.
@@ -451,27 +456,12 @@ class EstudianteNuevoPostulacionController extends Controller
                 }
 
                 if (! $usuario) {
-                    $anio = now()->format('Y');
-                    $ultimoUsuario = User::where('usuario', 'LIKE', $anio.'%')
-                        ->orderByDesc('usuario')
-                        ->lockForUpdate()
-                        ->first();
-                    $contador = $ultimoUsuario
-                        ? ((int) substr($ultimoUsuario->usuario, 4)) + 1
-                        : 1;
-                    $nombreUsuario = $anio.str_pad($contador, 4, '0', STR_PAD_LEFT);
-                    $contrasena = Str::password(10, letters: true, numbers: true, symbols: false, spaces: false);
-                    $contrasenaHash = Hash::make($contrasena);
-
-                    $usuario = User::create([
-                        'id_persona' => $idPersona,
-                        'usuario' => $nombreUsuario,
-                        'password' => $contrasenaHash,
-                    ]);
+                    $credencialesNuevas = $this->credencialesEstudiante->crear($idPersona, $rolEstudiante);
+                    $usuario = $credencialesNuevas['usuario'];
 
                     $credenciales = [
                         'usuario' => $usuario,
-                        'contrasena' => $contrasena,
+                        'contrasena' => $credencialesNuevas['contrasena'],
                         'rol' => $rolEstudiante,
                         'persona' => DB::table('personas')->where('id_persona', $idPersona)->first(),
                         'carrera' => DB::table('carreras')

@@ -3,15 +3,19 @@
 namespace Tests\Feature;
 
 use App\Models\Carrera;
+use App\Models\Cuenta;
 use App\Models\GestionAcademica;
 use App\Models\Instituto;
 use App\Models\Persona;
+use App\Models\Rol;
 use App\Models\TarifaMatricula;
 use App\Models\User;
 use App\Services\Inscripciones\DisponibilidadTurnos;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class EstudianteNuevoTurnosTest extends TestCase
@@ -46,6 +50,72 @@ class EstudianteNuevoTurnosTest extends TestCase
                 && ($opciones[$carrera->id_carrera][2][0]['turno'] ?? null) === 3
                 && ($opciones[$carrera->id_carrera][2][0]['paralelo'] ?? null) === 'B'
             );
+    }
+
+    public function test_new_student_registration_creates_account_and_returns_credentials_pdf(): void
+    {
+        $this->withoutMiddleware();
+        $this->actingAs($this->createAdmin());
+        Storage::fake('public');
+
+        $gestion = $this->createGestion(2026);
+        $instituto = Instituto::create(['nombreinstituto' => 'Instituto de Prueba']);
+        $carrera = $this->createCarrera($instituto, 'NEW-STUDENT-CREDENTIALS');
+        TarifaMatricula::create([
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+            'id_carrera' => $carrera->id_carrera,
+            'nivel' => 1,
+            'monto' => 275.25,
+        ]);
+        $this->createGrupo($carrera, $gestion, 1, 1, 'A');
+
+        $respuesta = $this->post(route('estudiante_nuevo.store'), [
+            'nombre' => 'Valeria',
+            'primerapellido' => 'Prueba',
+            'segundoapellido' => 'Estudiante',
+            'ci' => 'NEW-STUDENT-CREDENTIALS-001',
+            'lugarexpedicion' => 'CB',
+            'fechanacimiento' => '2005-04-15',
+            'lugarnacimiento' => 'Cochabamba',
+            'nacionalidad' => 'Boliviana',
+            'sexo' => 'F',
+            'direccion' => 'Sacaba',
+            'telefono' => '4000000',
+            'celular' => '70000000',
+            'email' => 'valeria.credentials@example.test',
+            'nombrecontacto' => 'Rosa Prueba',
+            'celularcontacto' => '70000001',
+            'parentescocontacto' => 'Madre',
+            'nombrecolegio' => 'U.E. de Prueba',
+            'caractercolegio' => 'Fiscal',
+            'egresocolegio' => 2024,
+            'fecha' => now()->toDateString(),
+            'diplomabachiller' => 1,
+            'becado' => 0,
+            'traspaso_convalidacion' => 0,
+            'deposito' => 'NEW-STUDENT-CREDENTIALS-VOUCHER',
+            'id_gestionacademica' => $gestion->id_gestionacademica,
+            'id_carrera' => $carrera->id_carrera,
+            'nivelinicio' => 1,
+            'turno' => 1,
+            'paralelo' => 'A',
+            'path_ci_frontal' => UploadedFile::fake()->image('ci-frontal.jpg'),
+            'path_ci_reverso' => UploadedFile::fake()->image('ci-reverso.jpg'),
+            'path_nacimiento' => UploadedFile::fake()->image('nacimiento.jpg'),
+            'path_diploma' => UploadedFile::fake()->image('diploma.jpg'),
+        ]);
+
+        $respuesta->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $respuesta->getContent());
+
+        $persona = Persona::where('ci', 'NEW-STUDENT-CREDENTIALS-001')->firstOrFail();
+        $usuario = User::where('id_persona', $persona->id_persona)->firstOrFail();
+        $cuenta = Cuenta::where('id_persona', $persona->id_persona)->firstOrFail();
+
+        $this->assertMatchesRegularExpression('/^'.now()->format('Y').'\d{4}$/', $usuario->usuario);
+        $this->assertSame($usuario->usuario, $cuenta->usuario);
+        $this->assertSame($usuario->password, $cuenta->password);
+        $this->assertSame('Estudiante', Rol::findOrFail($cuenta->id_rol)->nombre);
     }
 
     public function test_existing_student_can_enroll_in_another_career_but_not_repeat_a_career_or_shift(): void
@@ -96,10 +166,14 @@ class EstudianteNuevoTurnosTest extends TestCase
             'paralelo' => 'B',
         ])->assertSessionHasErrors('turno');
 
-        $this->post(route('estudiante_nuevo.store'), $datos + [
+        $respuestaCredenciales = $this->post(route('estudiante_nuevo.store'), $datos + [
             'turno' => 1,
             'paralelo' => 'A',
-        ])->assertRedirect(route('estudiante_nuevo.index'));
+        ]);
+        $respuestaCredenciales->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $respuestaCredenciales->getContent());
+        $passwordExistente = User::where('id_persona', $persona->id_persona)->value('password');
+        $this->assertNotNull($passwordExistente);
 
         $this->assertDatabaseHas('inscrito', [
             'id_persona' => $persona->id_persona,
@@ -148,6 +222,10 @@ class EstudianteNuevoTurnosTest extends TestCase
             ->where('id_gestionacademica', $gestion->id_gestionacademica)
             ->where('activo', true)
             ->count());
+        $this->assertSame(
+            $passwordExistente,
+            User::where('id_persona', $persona->id_persona)->value('password')
+        );
     }
 
     private function createGestion(int $year): GestionAcademica

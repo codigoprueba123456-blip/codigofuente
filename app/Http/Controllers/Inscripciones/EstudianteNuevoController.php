@@ -4,8 +4,13 @@ namespace App\Http\Controllers\Inscripciones;
 
 use App\Http\Controllers\Controller;
 use App\Models\Carrera;
+use App\Models\Cuenta;
 use App\Models\GestionAcademica;
+use App\Models\Rol;
+use App\Models\User;
+use App\Services\Inscripciones\CredencialesEstudiante;
 use App\Services\Inscripciones\DisponibilidadTurnos;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,8 +21,10 @@ class EstudianteNuevoController extends Controller
     /**
      * Recibe el servicio que calcula los turnos y paralelos con cupos disponibles.
      */
-    public function __construct(private DisponibilidadTurnos $disponibilidadTurnos)
-    {
+    public function __construct(
+        private DisponibilidadTurnos $disponibilidadTurnos,
+        private CredencialesEstudiante $credencialesEstudiante
+    ) {
     }
 
     /**
@@ -282,13 +289,13 @@ class EstudianteNuevoController extends Controller
             }
 
             // La transacción comprueba nuevamente la gestión, los grupos y los comprobantes antes de insertar.
-            DB::transaction(function () use (
+            $credenciales = DB::transaction(function () use (
                 $validated,
                 $archivosGuardados,
                 $estudianteExistente,
                 $turno,
                 $paralelo
-            ): void {
+            ): ?array {
                 $ahora = now();
                 $gestionVigente = DB::table('gestionacademica')
                     ->where('vigente', true)
@@ -474,11 +481,68 @@ class EstudianteNuevoController extends Controller
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ]);
+
+                $rolEstudiante = Rol::firstOrCreate(['nombre' => 'Estudiante']);
+                $usuario = User::where('id_persona', $idPersona)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $usuario) {
+                    $credencialesNuevas = $this->credencialesEstudiante->crear($idPersona, $rolEstudiante);
+
+                    return [
+                        'usuario' => $credencialesNuevas['usuario'],
+                        'contrasena' => $credencialesNuevas['contrasena'],
+                        'rol' => $rolEstudiante,
+                        'persona' => DB::table('personas')->where('id_persona', $idPersona)->first(),
+                        'carrera' => DB::table('carreras')
+                            ->where('id_carrera', $validated['id_carrera'])
+                            ->value('nombre'),
+                    ];
+                }
+
+                if (! Cuenta::where('id_persona', $idPersona)
+                    ->where('id_rol', $rolEstudiante->id_rol)
+                    ->exists()) {
+                    Cuenta::create([
+                        'id_persona' => $idPersona,
+                        'id_rol' => $rolEstudiante->id_rol,
+                        'usuario' => $usuario->usuario,
+                        'password' => $usuario->password,
+                    ]);
+                }
+
+                return null;
             });
 
-            return redirect()->route('estudiante_nuevo.index')->with('success', $estudianteExistente
-                ? 'La inscripción se registró usando la ficha existente del estudiante.'
-                : 'Estudiante registrado correctamente.');
+            if ($credenciales) {
+                $datosPdf = [
+                    'titulo' => 'COMPROBANTE DE CREDENCIALES DE ACCESO',
+                    'user' => (object) [
+                        'name' => trim(implode(' ', array_filter([
+                            $credenciales['persona']->nombre,
+                            $credenciales['persona']->primerapellido,
+                            $credenciales['persona']->segundoapellido,
+                        ]))),
+                        'ci' => $credenciales['persona']->ci,
+                        'role' => $credenciales['rol']->nombre,
+                        'carrera' => $credenciales['carrera'] ?? '-',
+                        'email' => $credenciales['persona']->email,
+                        'username' => $credenciales['usuario']->usuario,
+                    ],
+                    'plainPassword' => $credenciales['contrasena'],
+                    'fecha' => now()->format('d/m/Y H:i'),
+                ];
+
+                return Pdf::loadView('pdf.credenciales', $datosPdf)
+                    ->stream('credenciales_'.$credenciales['usuario']->usuario.'.pdf');
+            }
+
+            $mensaje = $estudianteExistente
+                ? 'La inscripción se registró usando la ficha existente del estudiante. Se conservaron sus credenciales.'
+                : 'Estudiante registrado correctamente.';
+
+            return redirect()->route('estudiante_nuevo.index')->with('success', $mensaje);
         } catch (\Illuminate\Validation\ValidationException $exception) {
             // Evita dejar archivos huérfanos si la validación transaccional detecta un conflicto.
             Storage::disk('public')->delete(array_values($archivosGuardados));

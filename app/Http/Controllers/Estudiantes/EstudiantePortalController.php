@@ -228,6 +228,35 @@ class EstudiantePortalController extends Controller
                 ? $idCarrera
                 : (int) ($carreras->first()->id_carrera ?? 0);
 
+            // Sigue los reemplazos hacia atrás para mostrar el pago original en la carrera vigente.
+            $inscripcionesRelacionadas = DB::table('inscrito')
+                ->where('id_persona', $persona->id_persona)
+                ->where('id_carrera', $carreraSeleccionada)
+                ->where('activo', true)
+                ->whereNull('id_inscrito_reemplazo')
+                ->pluck('id_inscrito')
+                ->map(fn ($id): int => (int) $id);
+            $inscripcionesPendientes = $inscripcionesRelacionadas;
+
+            while ($inscripcionesPendientes->isNotEmpty()) {
+                $antecesoras = DB::table('inscrito')
+                    ->where('id_persona', $persona->id_persona)
+                    ->whereIn('id_inscrito_reemplazo', $inscripcionesPendientes)
+                    ->pluck('id_inscrito')
+                    ->map(fn ($id): int => (int) $id);
+                $nuevasAntecesoras = $antecesoras->diff($inscripcionesRelacionadas)->values();
+
+                if ($nuevasAntecesoras->isEmpty()) {
+                    break;
+                }
+
+                $inscripcionesRelacionadas = $inscripcionesRelacionadas
+                    ->merge($nuevasAntecesoras)
+                    ->unique()
+                    ->values();
+                $inscripcionesPendientes = $nuevasAntecesoras;
+            }
+
             // Se agrupan los detalles por pago para presentar un único importe y concepto.
             $detalles = DB::table('detalle')
                 ->select('id_pago')
@@ -254,14 +283,13 @@ class EstudiantePortalController extends Controller
                 })
                 ->where('cb.id_estudiante', $persona->id_persona)
                 ->where('cb.activo', true)
-                ->where(function ($query): void {
-                    $query->whereNull('i.id_inscrito')
-                        ->orWhere(function ($enrollment): void {
-                            $enrollment->where('i.activo', true)
-                                ->whereNull('i.id_inscrito_reemplazo');
+                ->where(function ($query) use ($inscripcionesRelacionadas, $carreraSeleccionada): void {
+                    $query->whereIn('cb.id_inscrito', $inscripcionesRelacionadas)
+                        ->orWhere(function ($sinInscripcion) use ($carreraSeleccionada): void {
+                            $sinInscripcion->whereNull('cb.id_inscrito')
+                                ->where('cb.id_carrera', $carreraSeleccionada);
                         });
                 })
-                ->where('cb.id_carrera', $carreraSeleccionada)
                 ->orderByDesc('ga.gestion')
                 ->orderByDesc('ga.periodo')
                 ->orderByDesc('cb.id_comprobante')

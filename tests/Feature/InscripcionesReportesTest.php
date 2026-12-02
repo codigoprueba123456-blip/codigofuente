@@ -39,6 +39,22 @@ class InscripcionesReportesTest extends TestCase
         }
     }
 
+    public function test_book_report_accepts_a_selected_year_before_its_period(): void
+    {
+        $fixture = $this->createReportFixture();
+
+        $response = $this->get(route('reportes.inscripciones.index', [
+            'reporte' => 'libro-inscripciones',
+            'gestion' => $fixture['gestion']->gestion,
+        ]));
+
+        $response->assertOk();
+        $this->assertSame(
+            [$fixture['gestion']->periodo],
+            $response->viewData('opciones')['periodos']->pluck('valor')->all()
+        );
+    }
+
     public function test_applicant_report_filters_records_and_exports_pdf_and_excel(): void
     {
         $fixture = $this->createReportFixture();

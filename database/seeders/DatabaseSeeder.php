@@ -180,13 +180,22 @@ class DatabaseSeeder extends Seeder
             Modulos\AdministracionSeeder::class,
             Modulos\InstitucionalSeeder::class,
             Modulos\AcademicoSeeder::class,
+        ]);
+
+        if (app()->environment(['local', 'testing'])) {
+            $this->call([
+                Modulos\SistemasInformaticasMateriasDemoSeeder::class,
+                Modulos\CatalogoDemoCarrerasSeeder::class,
+            ]);
+        }
+
+        $this->call([
             Modulos\InscripcionesSeeder::class,
             Modulos\PagosSeeder::class,
         ]);
 
         if (app()->environment(['local', 'testing'])) {
             $this->call([
-                Modulos\SistemasInformaticasMateriasDemoSeeder::class,
                 Modulos\EstudiantesCasosPruebaSeeder::class,
                 Modulos\InicioInscripcionDemoSeeder::class,
                 Modulos\InscripcionManualGruposSeeder::class,

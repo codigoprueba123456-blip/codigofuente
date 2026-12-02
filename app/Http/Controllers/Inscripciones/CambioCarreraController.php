@@ -177,7 +177,7 @@ class CambioCarreraController extends Controller
                 ->where('activo', true)
                 ->whereNull('id_inscrito_reemplazo')
                 ->lockForUpdate()
-                ->first(['id_inscrito', 'id_carrera', 'id_gestionacademica', 'deposito']);
+                ->first(['id_inscrito', 'id_carrera', 'id_gestionacademica', 'deposito', 'turno', 'paralelo']);
 
             if (! $inscripcionOrigen) {
                 throw ValidationException::withMessages([
@@ -247,6 +247,8 @@ class CambioCarreraController extends Controller
                 'tipo' => 2,
                 'becado' => $becado,
                 'deposito' => $deposito !== '' ? $deposito : null,
+                'turno' => $inscripcionOrigen->turno,
+                'paralelo' => $inscripcionOrigen->paralelo,
                 'id_carrera' => $carreraId,
                 'id_persona' => $personaId,
                 'id_gestionacademica' => $gestionId,
